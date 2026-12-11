@@ -1,7 +1,12 @@
 """A class representing one row of the NBA 2023-24 player stats dataset."""
 
+from functools import total_ordering
 
-class PlayerSeason:
+from src.impact_rated import ImpactRated
+
+
+@total_ordering
+class PlayerSeason(ImpactRated):
     """
     One NBA player's 2023-24 season stats with one team.
 
@@ -13,7 +18,17 @@ class PlayerSeason:
     PlayerSeason is the superclass for players at every position. Forwards
     (SF and PF) use it directly; Guard and Center are subclasses that add
     the stats that matter most for their position.
+
+    PlayerSeasons can be compared and sorted (the comparison protocol).
+    They are ordered by points per game, then by name and team to break
+    ties, so sorted(players) runs from the lowest scorer to the highest.
+    @total_ordering fills in <=, >, and >= from __eq__ and __lt__.
     """
+
+    # The setters let a player's team and points change, so the value
+    # __eq__ uses could change while the object is in a set or dict key.
+    # Python already turns off hashing when __eq__ is defined; this says so.
+    __hash__ = None  # type: ignore[assignment]
 
     def __init__(
         self,
@@ -146,3 +161,73 @@ class PlayerSeason:
             "Stephen Curry (GSW): impact 31.7"
         """
         return f"{self.player_name} ({self.team}): impact {self.impact_score():.1f}"
+
+    def _sort_key(self) -> tuple[float, str, str]:
+        """
+        Return the values used to compare and sort players.
+
+        Returns:
+            (points_per_game, player_name, team)
+        """
+        return (self.points_per_game, self.player_name, self.team)
+
+    def __eq__(self, other: object) -> bool:
+        """
+        Return whether two objects are the same player row.
+
+        Two rows are equal when they have the same points per game, name,
+        and team, the same values __lt__ compares, so a == b exactly when
+        neither a < b nor b < a.
+
+        Args:
+            other: the object to compare with
+
+        Returns:
+            True if other is a PlayerSeason with the same sort key;
+            NotImplemented if other is not a PlayerSeason
+        """
+        if not isinstance(other, PlayerSeason):
+            return NotImplemented
+        return self._sort_key() == other._sort_key()
+
+    def __lt__(self, other: object) -> bool:
+        """
+        Return whether this player scored fewer points per game than other.
+
+        Points per game is the NBA's official scoring ranking and means the
+        same thing at every position, unlike impact_score, which counts
+        extra stats for guards and centers. Ties are broken by name, then
+        team, so the order is always the same.
+
+        Args:
+            other: the player to compare with
+
+        Returns:
+            True if this player comes first in sorted order;
+            NotImplemented if other is not a PlayerSeason
+        """
+        if not isinstance(other, PlayerSeason):
+            return NotImplemented
+        return self._sort_key() < other._sort_key()
+
+    @staticmethod
+    def main_position(position: str) -> str:
+        """
+        Return the main position from the dataset's "Pos" value.
+
+        A few players are listed at two positions, like "SG-PG". The first
+        one listed is the one they played most, so "SG-PG" becomes "SG".
+
+        This is a static method because it only works with the string it
+        is given: it needs no player (self) and no class (cls). It belongs
+        in PlayerSeason because it is about how the dataset describes
+        players, and it can be called before any player object exists, as
+        make_player does to decide which class to create.
+
+        Args:
+            position: the "Pos" value, e.g. "PG" or "C-PF"
+
+        Returns:
+            the first position listed, e.g. "C" for "C-PF"
+        """
+        return position.strip().split("-", maxsplit=1)[0]

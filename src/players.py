@@ -34,7 +34,7 @@ def make_player(row: "pd.Series[Any]") -> PlayerSeason:
     """
     name, team = str(row["Player"]), str(row["Tm"])
     points, assists = float(row["PTS"]), float(row["AST"])
-    position = str(row["Pos"]).split("-", maxsplit=1)[0]
+    position = PlayerSeason.main_position(str(row["Pos"]))
     if position in ("PG", "SG"):
         return Guard(name, team, points, assists, float(row["TOV"]))
     if position == "C":
